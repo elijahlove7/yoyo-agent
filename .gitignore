@@ -1,0 +1,15 @@
+# 密钥
+.env
+
+# 虚拟环境 / Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# 运行输出 / 打包
+runs/
+dist/
+build/
+*.egg-info/
