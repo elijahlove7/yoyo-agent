@@ -14,6 +14,7 @@ from .agent import Agent
 from .credential import DeepSeekCredential
 from .message import Msg, UserMsg
 from .model import DeepSeekChatModel
+from .plugin import load_plugin
 from .session import JsonlSessionStore
 from .tool import Bash, Read, Toolkit
 
@@ -52,6 +53,13 @@ def main(argv: list[str] | None = None) -> int:
         metavar="ID",
         help="会话 ID：历史读写 .yoyo/sessions/<ID>.jsonl；不带任务时表示续跑上次未完成的回合",
     )
+    parser.add_argument(
+        "--plugin",
+        action="append",
+        default=[],
+        metavar="NAME_OR_PATH",
+        help="加载插件，可重复：先当文件/目录路径，找不到再去 ./plugins/<NAME>.py 找",
+    )
     parser.add_argument("task", nargs="*", help="要交给 agent 的任务")
     args = parser.parse_args(argv)
 
@@ -65,6 +73,9 @@ def main(argv: list[str] | None = None) -> int:
         print("缺少 LLM_API_KEY：请把 .env.example 复制为 .env 并填入你的 key", file=sys.stderr)
         return 1
 
+    # 插件：工具并进 Toolkit，说明追加到 system prompt（核心代码一行不改）
+    plugins = [load_plugin(spec) for spec in args.plugin]
+
     model = DeepSeekChatModel(
         credential=DeepSeekCredential(
             api_key=api_key,
@@ -72,11 +83,14 @@ def main(argv: list[str] | None = None) -> int:
         ),
         model=os.environ.get("LLM_MODEL", "deepseek-chat"),
     )
-    toolkit = Toolkit(tools=[Read(), Bash()])
+    toolkit = Toolkit(tools=[Read(), Bash(), *(tool for p in plugins for tool in p.tools)])
+    system_prompt = "\n\n".join(
+        [SYSTEM_PROMPT, *(p.system_prompt for p in plugins if p.system_prompt)]
+    )
     store = JsonlSessionStore() if args.session else None
     agent = Agent(
         name="yoyo",
-        system_prompt=SYSTEM_PROMPT,
+        system_prompt=system_prompt,
         model=model,
         toolkit=toolkit,
         session_id=args.session,

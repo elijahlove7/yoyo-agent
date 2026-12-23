@@ -32,12 +32,20 @@ uv run yoyo-agent --session demo            # 不带任务 = 接着上次未完�
 uv run yoyo-agent --session demo "新任务"   # 带任务 = 正常开启新回合
 ```
 
+插件：`--plugin` 先当文件/目录路径找，找不到就去 `./plugins/<名称>.py` 找；插件文件顶层定义 `build_plugin() -> Plugin`。目前自带一个记忆插件（记忆存在 `.yoyo/memory/MEMORY.md`，纯文本，可自己改）：
+
+```bash
+uv run yoyo-agent --plugin memory "记住：我叫小明，我们在做一个叫 yoyo 的 agent。只回复收到。"
+uv run yoyo-agent --plugin memory "我叫什么名字？我们在做什么？"   # 新会话，没有对话历史，只有记忆
+```
+
 ## 目录
 
 ```
 src/yoyo_agent/
 ├─ cli.py          入口：组装 model / toolkit / agent 并运行
 ├─ session.py      会话持久化：SessionStore 接口 + JSONL 文件实现
+├─ plugin.py       插件机制：load_plugin() + Plugin(name, tools, system_prompt)
 ├─ message/        Msg + 内容块（TextBlock / ToolCallBlock / ToolResultBlock）+ dict 互转
 ├─ credential/     各供应商凭据（DeepSeekCredential）
 ├─ model/          ChatModelBase + ChatResponse / ChatUsage + DeepSeekChatModel
@@ -45,6 +53,8 @@ src/yoyo_agent/
 ├─ tool/           ToolBase / ToolResponse / Toolkit + 内置 Read / Bash
 ├─ agent/          Agent：ReAct 循环 + state_dict / load_state_dict
 └─ _utils/         内部小工具
+plugins/
+└─ memory.py       记忆插件：启动注入 MEMORY.md + Remember / Forget 工具
 tests/             pytest
 docs/              架构与路线
 ```
