@@ -14,6 +14,7 @@ from .agent import Agent
 from .credential import DeepSeekCredential
 from .message import UserMsg
 from .model import DeepSeekChatModel
+from .session import JsonlSessionStore
 from .tool import Bash, Read, Toolkit
 
 SYSTEM_PROMPT = (
@@ -29,6 +30,11 @@ def main(argv: list[str] | None = None) -> int:
         description="A minimal, extensible Python agent harness.",
     )
     parser.add_argument("-V", "--version", action="version", version=f"yoyo-agent {__version__}")
+    parser.add_argument(
+        "--session",
+        metavar="ID",
+        help="在指定会话里续跑：历史读写 .yoyo/sessions/<ID>.jsonl，下次用同一个 ID 接着聊",
+    )
     parser.add_argument("task", nargs="*", help="要交给 agent 的任务")
     args = parser.parse_args(argv)
 
@@ -50,7 +56,20 @@ def main(argv: list[str] | None = None) -> int:
         model=os.environ.get("LLM_MODEL", "deepseek-chat"),
     )
     toolkit = Toolkit(tools=[Read(), Bash()])
-    agent = Agent(name="yoyo", system_prompt=SYSTEM_PROMPT, model=model, toolkit=toolkit)
+    store = JsonlSessionStore() if args.session else None
+    agent = Agent(
+        name="yoyo",
+        system_prompt=SYSTEM_PROMPT,
+        model=model,
+        toolkit=toolkit,
+        session_id=args.session,
+        store=store,
+    )
+    if store is not None and args.session:
+        history = store.load(args.session)
+        if history:
+            agent.load_state_dict({"memory": history})
+
     task = " ".join(args.task)
     reply = asyncio.run(agent.reply(UserMsg("user", task)))
     print(reply.text)

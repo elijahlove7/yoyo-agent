@@ -8,8 +8,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# 运行输出 / 打包
+# 运行输出 / 本地会话记录
 runs/
 dist/
 build/
 *.egg-info/
+.yoyo/

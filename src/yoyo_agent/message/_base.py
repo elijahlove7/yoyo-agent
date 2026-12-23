@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
-from ._block import ContentBlock, TextBlock
+from ._block import ContentBlock, TextBlock, block_from_dict
 
 
 @dataclass
@@ -19,6 +20,23 @@ class Msg:
     def text(self) -> str:
         """把所有 TextBlock 拼成纯文本，方便打印和调试。"""
         return "".join(b.text for b in self.content if isinstance(b, TextBlock))
+
+    def to_dict(self) -> dict[str, Any]:
+        """导出成纯 dict（只含 str / int / bool / list / dict），可直接 json.dumps。"""
+        return {
+            "name": self.name,
+            "role": self.role,
+            "content": [b.to_dict() for b in self.content],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Msg:
+        """to_dict() 的逆操作：每个块、每个字段原样还原，不丢信息。"""
+        return cls(
+            name=data["name"],
+            role=data["role"],
+            content=[block_from_dict(b) for b in data["content"]],
+        )
 
 
 def _to_blocks(content: str | list[ContentBlock]) -> list[ContentBlock]:
