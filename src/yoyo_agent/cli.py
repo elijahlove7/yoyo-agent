@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from . import __version__
 from .agent import Agent
 from .credential import DeepSeekCredential
-from .message import UserMsg
+from .message import Msg, UserMsg
 from .model import DeepSeekChatModel
 from .session import JsonlSessionStore
 from .tool import Bash, Read, Toolkit
@@ -24,6 +24,23 @@ SYSTEM_PROMPT = (
 )
 
 
+def _run(agent: Agent, msg: Msg | None, session_id: str | None) -> int:
+    """跑一次 reply；Ctrl+C 时保留已落盘的历史并告诉用户怎么续跑。"""
+    try:
+        reply = asyncio.run(agent.reply(msg))
+    except KeyboardInterrupt:
+        if session_id:
+            print(
+                f"\n已中断，历史已保存。用 `yoyo-agent --session {session_id}` 续跑。",
+                file=sys.stderr,
+            )
+        else:
+            print("\n已中断。", file=sys.stderr)
+        return 130
+    print(reply.text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="yoyo-agent",
@@ -33,12 +50,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--session",
         metavar="ID",
-        help="在指定会话里续跑：历史读写 .yoyo/sessions/<ID>.jsonl，下次用同一个 ID 接着聊",
+        help="会话 ID：历史读写 .yoyo/sessions/<ID>.jsonl；不带任务时表示续跑上次未完成的回合",
     )
     parser.add_argument("task", nargs="*", help="要交给 agent 的任务")
     args = parser.parse_args(argv)
 
-    if not args.task:
+    if not args.task and not args.session:
         parser.print_help()
         return 0
 
@@ -71,9 +88,17 @@ def main(argv: list[str] | None = None) -> int:
             agent.load_state_dict({"memory": history})
 
     task = " ".join(args.task)
-    reply = asyncio.run(agent.reply(UserMsg("user", task)))
-    print(reply.text)
-    return 0
+    if task:
+        return _run(agent, UserMsg("user", task), args.session)
+
+    # 没给任务：只有存在未完成回合时才续跑
+    if not agent.is_pending():
+        print(
+            f"会话 {args.session} 没有未完成的回合，请在命令后附加新任务。",
+            file=sys.stderr,
+        )
+        return 1
+    return _run(agent, None, args.session)
 
 
 if __name__ == "__main__":
